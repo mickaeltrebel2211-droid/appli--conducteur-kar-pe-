@@ -224,6 +224,7 @@
       <div class="l3"><span>Conduite du jour <b id="kDrv">00:00:00</b></span><span>Conduite continue <b id="kCont">00:00:00</b></span></div>
     </div>
     <div class="kb" id="kBtns"><button data-k="c">🚌 Conduite</button><button data-k="p">☕ Pause</button><button data-k="a">🛠 Autre</button><button data-k="" id="kStop">⏹ Fin service</button></div>
+    <button class="spdBtn" id="spdOpen">🚌 Compteur de vitesse</button>
   </div>
 
   <div class="nav">
@@ -870,6 +871,79 @@ async function startCloud(first){
 loadLocal();render();showName();
 if(sess)startCloud(false);
 else{let loc=false;try{loc=localStorage.getItem('t974_local')==='1';}catch(e){}if(!loc){showAuth();authUI('in');}else status('Enregistrement sur ce téléphone uniquement');}
+</script>
+<style>
+  .spdBtn{display:block;width:100%;margin-top:8px;border:2px solid #4a525c;background:#3a414a;color:#fff;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer}
+  #spd{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 35%,#2a3038,#0b0e12 70%);display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;color:#e6f1f4;font-family:-apple-system,Roboto,Arial,sans-serif}
+  #spd.on{display:flex}
+  #spd .dial{width:min(92vw,440px);aspect-ratio:1;position:relative}
+  #spd svg{width:100%;height:100%;display:block}
+  #spd .dig{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);background:#0f1a10;border:2px solid #2b3b2c;border-radius:8px;padding:4px 14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:clamp(26px,9vw,40px);font-weight:700;color:#9dff8a;min-width:42%;text-align:center;text-shadow:0 0 8px rgba(120,255,100,.45)}
+  #spd .dig small{font-size:.4em;color:#7fbf74;margin-left:4px}
+  #spd .row{display:flex;gap:10px;margin-top:14px;width:min(92vw,440px)}
+  #spd .box{flex:1;background:#151a20;border:1px solid #333b45;border-radius:10px;padding:8px;text-align:center}
+  #spd .box b{display:block;font-size:22px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  #spd .box small{color:#9aa7b2;font-size:12px}
+  #spd .st{margin-top:10px;font-size:13px;color:#9aa7b2;text-align:center;min-height:18px;max-width:440px}
+  #spd .acts{display:flex;gap:10px;margin-top:14px}
+  #spd .acts button{border:2px solid #4a525c;background:#2b3138;color:#fff;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer}
+</style>
+<div id="spd">
+  <div class="dial"><svg id="spdSvg" viewBox="0 0 400 400"></svg><div class="dig"><span id="spdV">0</span><small>km/h</small></div></div>
+  <div class="row">
+    <div class="box"><b id="spdMax">0</b><small>vitesse max (km/h)</small></div>
+    <div class="box"><b id="spdKm">0,0</b><small>distance (km)</small></div>
+  </div>
+  <div class="st" id="spdSt">Recherche du signal GPS…</div>
+  <div class="acts"><button id="spdRaz">Remettre à zéro</button><button id="spdClose">Fermer</button></div>
+</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const VMAX=125,A0=225,SW=270,cx=200,cy=200,R=170;
+  const ang=v=>(A0-Math.min(VMAX,Math.max(0,v))/VMAX*SW)*Math.PI/180;
+  const pt=(a,r)=>[cx+r*Math.cos(a),cy-r*Math.sin(a)];
+  let svg='<defs><radialGradient id="gF" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#1c2127"/><stop offset="1" stop-color="#07090b"/></radialGradient>'
+    +'<linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#8b939c"/><stop offset="1" stop-color="#e3e7ea"/></linearGradient></defs>'
+    +'<circle cx="200" cy="200" r="196" fill="url(#gR)"/><circle cx="200" cy="200" r="186" fill="url(#gF)"/>';
+  for(let v=0;v<=VMAX;v+=2.5){const big=v%10===0,mid=v%5===0;if(!big&&!mid&&v%2.5)continue;
+    const a=ang(v),r1=R,r2=big?R-22:mid?R-14:R-8;const[p1,p2]=[pt(a,r1),pt(a,r2)];
+    svg+='<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'" stroke="#fff" stroke-width="'+(big?4:mid?2.5:1.4)+'" stroke-linecap="round"/>';}
+  for(let v=0;v<=120;v+=10){const p=pt(ang(v),R-46);const red=(v===30||v===50);
+    svg+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1]+9).toFixed(1)+'" fill="'+(red?'#ff3b30':'#fff')+'" font-size="'+(v>=100?24:27)+'" font-family="Arial,Helvetica,sans-serif" font-weight="600" text-anchor="middle">'+v+'</text>';}
+  {const p=pt(ang(125),R-30);svg+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1]+16).toFixed(1)+'" fill="#fff" font-size="15" font-family="Arial" text-anchor="middle">125</text>';}
+  svg+='<text x="200" y="150" fill="#cfd6dc" font-size="15" font-family="Arial" text-anchor="middle">km/h</text>'
+    +'<text x="200" y="318" fill="#ffd21f" font-size="18" font-family="Georgia,serif" font-style="italic" text-anchor="middle">Kar Péi</text>'
+    +'<g id="spdN" style="transition:transform .6s ease-out;transform-origin:200px 200px"><path d="M196 214 L200 48 L204 214 Z" fill="#ff3b1f"/><path d="M197 200 L200 232 L203 200 Z" fill="#ff3b1f"/></g>'
+    +'<circle cx="200" cy="200" r="20" fill="#1b1f24" stroke="#444c55" stroke-width="3"/>';
+  $('spdSvg').innerHTML=svg;
+  const N=$('spdN');
+  const setV=v=>{N.style.transform='rotate('+(-(A0-Math.min(VMAX,Math.max(0,v))/VMAX*SW)+90)+'deg)';$('spdV').textContent=Math.round(v);};
+  setV(0);
+  let wid=null,last=null,vmax=0,km=0,lock=null;
+  try{const s=JSON.parse(localStorage.getItem('kp_spd')||'{}');vmax=s.vmax||0;km=s.km||0;}catch(e){}
+  const save=()=>{try{localStorage.setItem('kp_spd',JSON.stringify({vmax,km}))}catch(e){}};
+  const show=()=>{$('spdMax').textContent=Math.round(vmax);$('spdKm').textContent=km.toFixed(1).replace('.',',');};
+  show();
+  const hav=(a,b)=>{const R=6371,t=x=>x*Math.PI/180,dl=t(b.latitude-a.latitude),dg=t(b.longitude-a.longitude);
+    const h=Math.sin(dl/2)**2+Math.cos(t(a.latitude))*Math.cos(t(b.latitude))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+  function onPos(p){const c=p.coords;let v=c.speed!=null&&!isNaN(c.speed)?c.speed*3.6:null;
+    if(last){const dt=(p.timestamp-last.t)/1000,d=hav(last.c,c);
+      if(v==null&&dt>0)v=d/dt*3600;
+      if(c.accuracy<35&&d>0.003&&d<1)km+=d;}
+    last={c:{latitude:c.latitude,longitude:c.longitude},t:p.timestamp};
+    v=v||0;if(v<2||v>180)v=v>180?0:0;if(v>vmax&&c.accuracy<35)vmax=v;
+    setV(v);show();save();
+    $('spdSt').textContent='GPS actif · précision ± '+Math.round(c.accuracy)+' m';}
+  function onErr(e){$('spdSt').textContent=e.code===1?'Autorise la localisation pour Kar Péi dans les réglages du téléphone.':'Signal GPS introuvable, mets-toi à découvert.';}
+  async function open(){$('spd').classList.add('on');$('spdSt').textContent='Recherche du signal GPS…';
+    if(!navigator.geolocation){$('spdSt').textContent='Ce téléphone ne donne pas la position.';return;}
+    wid=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+    try{lock=await navigator.wakeLock.request('screen');}catch(e){}}
+  function close(){$('spd').classList.remove('on');if(wid!=null)navigator.geolocation.clearWatch(wid);wid=null;last=null;setV(0);try{lock&&lock.release();}catch(e){}lock=null;}
+  $('spdOpen').onclick=open;$('spdClose').onclick=close;
+  $('spdRaz').onclick=()=>{vmax=0;km=0;save();show();};
+})();
 </script>
 <script>if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(function(){});</script>
 </body>
