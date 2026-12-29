@@ -353,7 +353,7 @@
 <div class="modal" id="editor"><div class="box ed">
   <h3 id="eTitle"></h3><div class="sub" id="eSub"></div>
   <div class="seg" id="eSeg"><button data-v="travail">✓ Travaillé</button><button data-v="repos">😴 Repos</button><button data-v="mad">📋 MAD</button><button data-v="conge">🏖 Congé</button></div>
-  <div id="eKinds" style="display:none"><div class="kinds" id="eKindBtns"></div><div class="cgnote">Un jour de congé compte <b>7h00</b> dans le bilan du contrat (pas dans les heures travaillées).</div></div>
+  <div id="eKinds" style="display:none"><div class="kinds" id="eKindBtns"></div><div class="cgnote">Un jour de congé compte <b>0h</b> travaillée : il n'ajoute pas d'heures sup. et ne fait pas manquer d'heures.</div></div>
   <div id="eTimes">
     <div class="two">
       <div><label for="ePS">🟢 Prise de service</label><input type="time" id="ePS"></div>
@@ -389,7 +389,7 @@ let contrat=151; // heures mensuelles du contrat
 const pad=n=>String(n).padStart(2,'0');
 const key=(y,m)=>y+'-'+pad(m+1);
 const TRE=/^([01]\d|2[0-3]):[0-5]\d$/;
-const CGK={cp:'Congés payés',mal:'Maladie',aut:'Autre absence'};const CGS={cp:'CP',mal:'Maladie',aut:'Absence'};const CG_MIN=420;
+const CGK={cp:'Congés payés',mal:'Maladie',aut:'Autre absence'};const CGS={cp:'CP',mal:'Maladie',aut:'Absence'};
 // Roulement prévu, propre à chaque personne : une lettre par jour du lundi au dimanche, sur 1 ou 2 semaines.
 // rl = {t:'sem'|'quat', j:période d'école, v:vacances scolaires (ou absent), ref:lundi de la 1re semaine, deb:premier jour affiché, vdeb:premier jour du roulement de vacances}
 const PLN={M:'Matin',J:'Journée',A:'Après-midi',N:'Nuit',R:'Repos'},PLC={...PLN,A:'Ap-midi'};
@@ -464,9 +464,9 @@ function monthInfo(){
   return {y,m,n,days,k:key(y,m)};
 }
 function totals(I){
-  const M=worked[I.k]||{};let w=0,s=0,h=0,min=0,r=0,l=0,cond=0,rp=0,md=0,mdMin=0,cg=0;const L={w:[],s:[],h:[],r:[],l:[],m:[],c:[]};
-  I.days.forEach(o=>{const e=M[o.d];if(isWork(e)){w++;L.w.push(o);if(o.sun){s++;L.s.push(o);}if(o.hol){h++;L.h.push(o);}const dc=dayCalc(e);min+=dc.c+dc.a;cond+=dc.c;rp+=dc.p;}else if(isRepos(e)){r++;L.r.push(o);}else if(isMad(e)){md++;L.m.push(o);const x=madMin(e);mdMin+=x;min+=x;}else if(isConge(e)){cg++;L.c.push(o);}else{l++;L.l.push(o);}});
-  return {w,s,h,min,r,l,L,cond,rp,md,mdMin,cg,cgMin:cg*CG_MIN};
+  const M=worked[I.k]||{};let w=0,s=0,h=0,min=0,r=0,l=0,cond=0,rp=0,md=0,mdMin=0,cg=0,cp=0;const L={w:[],s:[],h:[],r:[],l:[],m:[],c:[]};
+  I.days.forEach(o=>{const e=M[o.d];if(isWork(e)){w++;L.w.push(o);if(o.sun){s++;L.s.push(o);}if(o.hol){h++;L.h.push(o);}const dc=dayCalc(e);min+=dc.c+dc.a;cond+=dc.c;rp+=dc.p;}else if(isRepos(e)){r++;L.r.push(o);}else if(isMad(e)){md++;L.m.push(o);const x=madMin(e);mdMin+=x;min+=x;}else if(isConge(e)){cg++;if(e.k==='cp')cp++;L.c.push(o);}else{l++;L.l.push(o);}});
+  return {w,s,h,min,r,l,L,cond,rp,md,mdMin,cg,cp};
 }
 
 function render(){
@@ -519,16 +519,18 @@ function renderCpj(I){
     d.append(a,bg,b);d.onclick=()=>openEditor(v.o);L.appendChild(d);});
   $('cpjMoy').textContent=nb+' jour'+(nb>1?'s':'')+' de conduite · '+fmt(tot)+(nb?' · moy. '+fmt(tot/nb):'');
 }
-function bilan(T){const c=Math.round(contrat*60);const f=T.min+(T.cgMin||0);const d=f-c;return {c,d,f};}
+function bilan(T){const c=Math.round(contrat*60);const f=T.min;let d=f-c;if(T.cg&&d<0)d=0;return {c,d,f};} // congé = 0h travaillée : ni heures sup. ni heures manquantes
+const cgTxt=T=>'Mois avec '+(T.cp===T.cg?'congés payés':'congés ou absences')+' ('+T.cg+' jour'+(T.cg>1?'s':'')+')';
 function renderBilan(T){
   const B=bilan(T);
-  $('cLbl').textContent=hLbl(contrat);$('bContrat').textContent=fmt(B.c);$('bReal').textContent=fmt(B.f);$('bRealLbl').textContent=T.cgMin?'heures faites (dont '+fmt(T.cgMin)+' congés)':'heures faites';
+  $('cLbl').textContent=hLbl(contrat);$('bContrat').textContent=fmt(B.c);$('bReal').textContent=fmt(B.f);$('bRealLbl').textContent=T.cg?'heures travaillées':'heures faites';
   $('bEcart').textContent=fmtS(B.d);
-  $('bEcartLbl').textContent=B.d>0?'heures sup.':B.d<0?'restant à faire':'écart';
+  $('bEcartLbl').textContent=B.d>0||T.cg?'heures sup.':B.d<0?'restant à faire':'écart';
   $('bEcart').style.color=B.d>0?'#a35f00':B.d<0?'#4a5566':'#3b7d12';
   $('bBar').style.width=Math.min(100,B.c?B.f/B.c*100:0)+'%';$('bBar').style.background=B.d>0?'#e69500':'var(--green)';
   const v=$('verdict');
   if(B.d>0){v.className='verdict sup';v.textContent='⚠️ Tu dépasses ton contrat de '+fmt(B.d)+' : heures supplémentaires';}
+  else if(T.cg){v.className='verdict ok';v.textContent='🏖 '+cgTxt(T);}
   else if(B.d===0){v.className='verdict ok';v.textContent='✓ Contrat pile atteint';}
   else{v.className='verdict moins';v.textContent='Encore '+fmt(-B.d)+' pour atteindre ton contrat';}
 }
@@ -597,7 +599,7 @@ const isoD=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 function cgDays(){const a=$('cgDu').value,b=$('cgAu').value;if(!a||!b)return [];let d=new Date(a+'T12:00'),e=new Date(b+'T12:00');if(e<d)[d,e]=[e,d];const out=[];let n=0;
   while(d<=e&&n<400){n++;const y=d.getFullYear();const hol=holidays(y)[d.getMonth()+'-'+d.getDate()];
     if(d.getDay()!==0&&!hol)out.push({k:y+'-'+pad(d.getMonth()+1),d:d.getDate()});d=new Date(y,d.getMonth(),d.getDate()+1,12);}return out;}
-function cgInfo(){const L=cgDays();$('cgInfo').textContent=L.length?L.length+' jour'+(L.length>1?'s':'')+' de congé seront posés ('+fmt(L.length*CG_MIN)+' comptées dans le bilan)':'Choisis les dates';}
+function cgInfo(){const L=cgDays();$('cgInfo').textContent=L.length?L.length+' jour'+(L.length>1?'s':'')+' de congé '+(L.length>1?'seront posés':'sera posé'):'Choisis les dates';}
 $('poseConge').onclick=()=>{const I=monthInfo();const t=new Date();const d0=(t.getFullYear()===I.y&&t.getMonth()===I.m)?t:new Date(I.y,I.m,1);
   $('cgDu').value=isoD(d0);$('cgAu').value=isoD(d0);cgKind='cp';drawKinds('cgKindBtns',()=>cgKind,v=>cgKind=v);cgInfo();$('cgModal').classList.add('on');};
 $('cgDu').onchange=()=>{if(!$('cgAu').value||$('cgAu').value<$('cgDu').value)$('cgAu').value=$('cgDu').value;cgInfo();};
@@ -764,13 +766,13 @@ function buildPdf(){
   doc.setFont('helvetica','normal');doc.setFontSize(11);
   doc.text('dont dimanches : '+T.s+'     dont jours fériés : '+T.h+'     repos : '+T.r+'     MAD : '+T.md+(T.mdMin?' ('+fmt(T.mdMin)+')':'')+'     congés : '+T.cg,M0+120,by);
   const B=bilan(T);
-  doc.setFontSize(11);doc.text('Heures contrat : '+fmt(B.c)+(T.cgMin?'  (congés : '+fmt(T.cgMin)+')':''),M0,by+7);
+  doc.setFontSize(11);doc.text('Heures contrat : '+fmt(B.c),M0,by+7);
   doc.setFont('helvetica','bold');doc.setTextColor(30,143,214);doc.text('Total conduite : '+fmt(T.cond),M0+120,by+7);
   doc.setTextColor(224,69,123);doc.text('Total pauses : '+fmt(T.rp),M0+180,by+7);doc.setTextColor(29,36,48);doc.setFont('helvetica','normal');
   doc.setFont('helvetica','bold');
   if(B.d>0){doc.setTextColor(163,95,0);doc.text('Heures supplémentaires : +'+fmt(B.d),M0+55,by+7);}
   else if(B.d<0){doc.setTextColor(74,85,102);doc.text('Heures restant à faire : '+fmt(-B.d),M0+55,by+7);}
-  else{doc.setTextColor(59,125,18);doc.text('Contrat atteint',M0+55,by+7);}
+  else{doc.setTextColor(59,125,18);doc.text(T.cg?'Heures supplémentaires : 0h00':'Contrat atteint',M0+55,by+7);}
   doc.setTextColor(29,36,48);doc.setFont('helvetica','normal');
   doc.setFontSize(10);doc.text('Signature salarié :',M0,by+15);doc.text('Signature employeur :',W/2+20,by+15);
   // page 2 : détail des tranches
