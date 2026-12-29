@@ -609,9 +609,11 @@ $('cgOk').onclick=async()=>{const L=cgDays();if(!L.length){cgInfo();return;}$('c
   L.forEach(x=>{const M=worked[x.k]=worked[x.k]||{};M[x.d]={type:'conge',k:cgKind};dirty[x.k]=true;});
   cacheLocal();render();scheduleSave();status('🏖 '+L.length+' jour'+(L.length>1?'s':'')+' de congé posé'+(L.length>1?'s':''),'ok');};
 
-function cacheLocal(){try{localStorage.setItem('balaya_trebel2',JSON.stringify(worked));}catch(e){}}
+let fige=false; // vrai pendant un changement de compte : plus rien n'est écrit avant le rechargement
+function cacheLocal(){if(fige)return;try{localStorage.setItem('balaya_trebel2',JSON.stringify(worked));localStorage.setItem('t974_dirty',JSON.stringify(Object.keys(dirty)));}catch(e){}}
 function loadLocal(){
   try{const v=JSON.parse(localStorage.getItem('balaya_trebel2')||localStorage.getItem('balaya_trebel')||'{}');if(v&&typeof v==='object')for(const k in v)if(/^\d{4}-\d{2}$/.test(k))worked[k]=normMonth(v[k]);}catch(e){}
+  try{const a=JSON.parse(localStorage.getItem('t974_dirty')||'[]');if(Array.isArray(a))a.forEach(k=>{if(/^\d{4}-\d{2}$/.test(k))dirty[k]=true;});}catch(e){}
   try{const x=JSON.parse(localStorage.getItem('t974_roulement')||'null');if(x){rl=normRl(x.rl);rlAttente=!!x.att;rlConnu=true;}}catch(e){}
   try{const c=parseFloat(localStorage.getItem('balaya_trebel_contrat'));if(c>=0&&c<=400)contrat=c;}catch(e){}
   try{const d=JSON.parse(localStorage.getItem('balaya_trebel_def')||'null');if(d){const n=normDay(d);if(n.segs&&n.segs.length)defaults=n;}}catch(e){}
@@ -627,9 +629,10 @@ async function saveAll(auto){
   saving=true;
   try{
     for(const k of Object.keys(dirty)){
-      await db.doc('planning/'+k).set({jours:worked[k]||{},maj:new Date().toISOString()});
-      delete dirty[k];
+      const j=worked[k]||{},avant=JSON.stringify(j);await db.doc('planning/'+k).set({jours:JSON.parse(avant),maj:new Date().toISOString()});
+      if(JSON.stringify(worked[k]||{})===avant)delete dirty[k];
     }
+    cacheLocal();if(Object.keys(dirty).length)setTimeout(scheduleSave,0);
     try{await db.doc('reglages/horaires').set({...defaults});}catch(e){}
     status('✓ Planning enregistré','ok');
   }catch(e){status("Erreur d'enregistrement – gardé sur cet appareil",'err');}
@@ -880,6 +883,27 @@ const sbDb={
            set:async d=>{await rest('POST','?on_conflict=user_id,cle',{cle:p,data:d,maj:new Date().toISOString()});}}),
   collection:c=>({get:async()=>{const a=await rest('GET','?select=cle,data&cle=like.'+enc(c+'/*'));return {docs:a.map(x=>({id:x.cle.slice(c.length+1),data:()=>x.data}))};}})
 };
+/* ---------- un téléphone, plusieurs comptes ----------
+   t974_owner : le compte à qui sont les heures affichées. Quand on change de compte, ce qui est déjà en ligne est retiré du téléphone,
+   et ce qui n'a pas encore pu être envoyé est mis de côté jusqu'à ce que la même personne se reconnecte. */
+const PERSO=['balaya_trebel2','balaya_trebel','balaya_trebel_contrat','balaya_trebel_def','balaya_trebel_chrono','t974_roulement','t974_dirty','kp_spd'];
+const LS=k=>localStorage.getItem(k),lireJ=(t,d)=>{try{return JSON.parse(t)||d;}catch(e){return d;}};
+const mailDe=()=>String(sess&&sess.email||'').toLowerCase();
+function sortir(){ // range ou retire les heures affichées
+  const o=LS('t974_owner'),reste=lireJ(LS('t974_dirty'),[]).length||lireJ(LS('t974_roulement'),{}).att;
+  if(o&&reste){const x={};PERSO.forEach(k=>{const v=LS(k);if(v!==null)x[k]=v;});localStorage.setItem('t974_cote_'+o,JSON.stringify(x));}
+  PERSO.forEach(k=>localStorage.removeItem(k));localStorage.removeItem('t974_owner');
+}
+function entrer(e){ // renvoie vrai s'il faut recharger la page
+  const o=LS('t974_owner');if(o===e)return false;
+  if(o)sortir();
+  const cote=lireJ(LS('t974_cote_'+e),null),la=lireJ(LS('balaya_trebel2'),{}),aLa=Object.values(la).some(m=>m&&Object.keys(m).length);
+  if(aLa)localStorage.setItem('t974_fusion','1'); // heures notées sans compte : elles rejoignent ce compte
+  if(cote){PERSO.forEach(k=>{if(k in cote)localStorage.setItem(k,cote[k]);});
+    if(aLa){const c=lireJ(cote.balaya_trebel2,{});for(const k in la)c[k]={...la[k],...c[k]};localStorage.setItem('balaya_trebel2',JSON.stringify(c));localStorage.setItem('t974_dirty',JSON.stringify(Object.keys(c)));}
+    localStorage.removeItem('t974_cote_'+e);}
+  localStorage.setItem('t974_owner',e);return !!(o||cote);
+}
 let authMode='in';
 function authUI(m){authMode=m;$('aGo').textContent=m==='up'?'Créer mon compte':'Se connecter';$('aSwitch').textContent=m==='up'?"J'ai déjà un compte":'Créer un compte';
   $('authSub').textContent=m==='up'?'Crée ton compte Kar Péi':'Connecte-toi à ton compte';$('aName').style.display=m==='up'?'block':'none';$('aPass').autocomplete=m==='up'?'new-password':'current-password';aMsg('');}
@@ -893,22 +917,29 @@ $('aGo').onclick=async()=>{const em=$('aMail').value.trim(),pw=$('aPass').value;
     if(authMode==='up'){const j=await authCall('signup',{email:em,password:pw,data:{nom:$('aNom').value.trim()}});
       if(!j.access_token){authUI('in');aMsg('Compte créé ! Confirme ton e-mail (regarde ta boîte mail), puis connecte-toi.',true);$('aGo').disabled=false;return;}keep(j);}
     else keep(await authCall('token?grant_type=password',{email:em,password:pw}));
-    $('auth').style.display='none';$('aPass').value='';await startCloud(true);
+    $('aPass').value='';if(entrer(mailDe())){fige=true;location.reload();return;}$('auth').style.display='none';await startCloud(true);
   }catch(e){const m=String(e.message||e);aMsg(/Invalid login/i.test(m)?'E-mail ou mot de passe incorrect':/not confirmed/i.test(m)?"Ton e-mail n'est pas encore confirmé : regarde ta boîte mail":/already registered/i.test(m)?'Ce compte existe déjà : connecte-toi':/Failed to fetch|NetworkError/i.test(m)?'Pas de connexion internet':m);}
   $('aGo').disabled=false;};
 $('aForgot').onclick=async()=>{const em=$('aMail').value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){aMsg("Écris d'abord ton e-mail");return;}
   try{await authCall('recover',{email:em});aMsg('E-mail de réinitialisation envoyé',true);}catch(e){aMsg(String(e.message||e));}};
-$('aLocal').onclick=()=>{try{localStorage.setItem('t974_local','1');}catch(e){}$('auth').style.display='none';status('Enregistrement sur ce téléphone uniquement');};
+$('aLocal').onclick=()=>{try{localStorage.setItem('t974_local','1');if(LS('t974_owner')){fige=true;sortir();location.reload();return;}}catch(e){}$('auth').style.display='none';status('Enregistrement sur ce téléphone uniquement');};
 $('acctBtn').onclick=()=>{if(!sess){showAuth();authUI('in');return;}$('acctInfo').textContent='Connecté : '+(sess.nom?sess.nom+' – ':'')+(sess.email||'');$('acctModal').classList.add('on');};
 $('acctClose').onclick=()=>$('acctModal').classList.remove('on');
-$('acctOut').onclick=async()=>{if(rlAttente)await rlEnvoi();rl=null;rlConnu=rlAttente=false;try{localStorage.removeItem('t974_roulement');}catch(e){}rlVue();render();saveSess(null);showName();db=null;try{localStorage.removeItem('t974_local');}catch(e){}$('acctModal').classList.remove('on');showAuth();authUI('in');status('Déconnecté');};
+$('acctOut').onclick=async()=>{const b=$('acctOut');b.disabled=true;b.textContent='Envoi de tes heures…';clearTimeout(saveTimer);
+  try{if(rlAttente)await rlEnvoi();for(let i=0;saving&&i<40;i++)await new Promise(f=>setTimeout(f,250));if(db&&Object.keys(dirty).length)await saveAll(true);cacheLocal();}catch(e){}
+  fige=true;clearTimeout(saveTimer);try{sortir();localStorage.removeItem('t974_local');}catch(e){}saveSess(null);location.reload();};
 
 async function startCloud(first){
   try{
     db=sbDb;status('Synchronisation…');
     const snap=await db.collection('planning').get();
     if(!snap.docs.length){for(const k in worked)if(/^\d{4}-\d{2}$/.test(k))dirty[k]=true;await saveAll(true);status('✓ Planning envoyé sur ton compte','ok');}
-    else snap.docs.forEach(s=>{if(/^\d{4}-\d{2}$/.test(s.id)&&!dirty[s.id]){const v=s.data();worked[s.id]=normMonth(v&&v.jours);}});
+    else{const fus=LS('t974_fusion')==='1';if(fus)for(const k in worked)if(Object.keys(worked[k]).length)dirty[k]=true;
+      snap.docs.forEach(s=>{if(!/^\d{4}-\d{2}$/.test(s.id))return;const v=normMonth((s.data()||{}).jours);
+        if(fus&&worked[s.id]){const m={...worked[s.id],...v};if(Object.keys(m).length===Object.keys(v).length)delete dirty[s.id];worked[s.id]=m;}
+        else if(!dirty[s.id])worked[s.id]=v;});
+      if(Object.keys(dirty).length)await saveAll(true);}
+    if(!Object.keys(dirty).length)localStorage.removeItem('t974_fusion');
     try{const h=await db.doc('reglages/horaires').get();if(h.exists){const n=normDay(h.data());if(n.segs&&n.segs.length)defaults=n;}}catch(e){}
     try{await rlSync();}catch(e){}
     try{const c=await db.doc('reglages/contrat').get();if(c.exists){const h=parseFloat(c.data().heures);if(h>=0&&h<=400){contrat=h;try{localStorage.setItem('balaya_trebel_contrat',String(h));}catch(e){}}}}catch(e){}
@@ -919,7 +950,7 @@ async function startCloud(first){
 
 /* ---------- démarrage ---------- */
 loadLocal();render();showName();rlVue();
-if(sess)startCloud(false);
+if(sess){try{if(!LS('t974_owner')&&mailDe())localStorage.setItem('t974_owner',mailDe());}catch(e){}startCloud(false);}
 else{let loc=false;try{loc=localStorage.getItem('t974_local')==='1';}catch(e){}if(!loc){showAuth();authUI('in');}else status('Enregistrement sur ce téléphone uniquement');}
 </script>
 <style>
