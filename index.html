@@ -157,7 +157,12 @@
 
   .day .t{font-size:10px;color:var(--workInk);font-weight:700;margin-top:auto;padding-right:0;line-height:1.1}
   .day .pl{font-size:9px;font-weight:700;border-radius:4px;padding:0 3px;margin-top:2px;align-self:flex-start;line-height:1.35;white-space:nowrap}
-  .pl.M{background:#cfe3f6;color:#1e5f99}.pl.A{background:#fde7c9;color:#a35f00}.pl.R{background:#eef1f5;color:#7a8494}
+  .pl.M{background:#cfe3f6;color:#1e5f99}.pl.A{background:#fde7c9;color:#a35f00}.pl.R{background:#eef1f5;color:#5f6979}.pl.J{background:#dff0e0;color:#2c6b2f}.pl.N{background:#dcdcf3;color:#3d3b8e}
+  .modal{overflow:auto;z-index:9}.modal .box{margin:auto}
+  .rl h4{margin:14px 0 6px;font-size:14.5px}.rl select{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fafbfc;color:var(--ink)}
+  .rl .sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.rl .sem button{min-height:54px;padding:4px 0;border:1px solid var(--line);border-radius:9px;font:700 12px/1.25 inherit;font-family:inherit;font-size:12px;cursor:pointer}.rl .sem small{display:block;font-weight:500;font-size:12px;color:var(--ink);opacity:.8}
+  .rl .note{font-size:13px;color:#5a6474;line-height:1.4;margin-top:8px}.rl .ckv{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:14.5px;color:var(--ink)}.rl .ckv input{width:24px;height:24px;flex:none;accent-color:var(--green)}
+  #rlInvite{display:none;width:100%;margin:0 0 10px;background:var(--blue);color:#fff;padding:13px}
   .legend .pl{font-size:11px;font-weight:700;border-radius:4px;padding:1px 5px}
   .nav h1{cursor:pointer}
   .nav h1::after{content:' ▾';font-size:.7em;color:#7a8494}
@@ -236,6 +241,7 @@
     <button class="btn round" id="next" aria-label="Mois suivant">›</button>
   </div>
 
+  <button class="btn" id="rlInvite">Choisir mon roulement</button>
   <div class="grid" id="grid"></div>
 
   <div class="legend">
@@ -285,6 +291,7 @@
   <div class="quick">
     <button class="btn" id="fillWeek">Remplir lun → sam (journée type)</button>
     <button class="btn" id="fillRepos">Repos les dimanches et fériés</button>
+    <button class="btn" id="rlOpen">📅 Mon roulement</button>
     <button class="btn" id="poseConge" style="border-color:#26a69a;color:#00796b">🏖 Poser des congés</button>
     <button class="btn" id="clear">Tout décocher</button>
   </div>
@@ -311,6 +318,13 @@
 <div class="modal" id="acctModal"><div class="box ed"><h3>👤 Mon compte</h3><div class="sub" id="acctInfo" style="color:#5a6474;font-weight:500"></div>
  <div class="row" style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="btn" id="acctClose">Fermer</button><button class="btn primary" id="acctOut">Se déconnecter</button></div></div></div>
 <div class="modal" id="modal"><div class="box"><p id="mText"></p><div class="row" style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="mNo">Annuler</button><button class="btn primary" id="mYes">Oui</button></div></div></div>
+
+<div class="modal" id="rlModal"><div class="box ed rl">
+  <h3 style="text-transform:none">Mon roulement</h3><div class="note" style="margin:0 0 10px">Il s’affiche comme « poste prévu » dans ton calendrier. Les autres conducteurs ne le voient pas.</div>
+  <select id="rlT" aria-label="Type de roulement"><option value="non">Pas de roulement fixe</option><option value="sem">Le même chaque semaine</option><option value="quat">Il change une semaine sur deux</option></select>
+  <div id="rlJ"></div>
+  <div class="row" style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button class="btn" id="rlNo">Annuler</button><button class="btn primary" id="rlOk">Valider</button></div>
+</div></div>
 
 <div class="modal" id="cModal"><div class="box ed">
   <h3>Heures du contrat</h3><div class="sub" style="color:#7a8494">Heures prévues par mois</div>
@@ -376,13 +390,18 @@ const pad=n=>String(n).padStart(2,'0');
 const key=(y,m)=>y+'-'+pad(m+1);
 const TRE=/^([01]\d|2[0-3]):[0-5]\d$/;
 const CGK={cp:'Congés payés',mal:'Maladie',aut:'Autre absence'};const CGS={cp:'CP',mal:'Maladie',aut:'Absence'};const CG_MIN=420;
-// Roulement chef de parc de Mickaël (une lettre par jour : M = matin, A = après-midi, R = repos)
-// Cycle de 2 semaines (lun→dim), du 17/11/2026 au 31/12/2029
-// Période d'école : semaine "MMMMRRR" puis "AAARRMM" ; vacances scolaires (à partir du 19/12/2026) : "RMMMMRR" puis "MAAARMM"
-const PLAN_DEB=new Date(2026,10,17),PLAN_FIN=new Date(2029,11,31),PLAN_REF=new Date(2027,0,4),PLAN_VAC=new Date(2026,11,19);
-const PLN={M:'Matin',A:'Après-midi',R:'Repos'};
-const planOf=(k,d)=>{const[y,m]=k.split('-').map(Number);const dt=new Date(y,m-1,d);if(dt<PLAN_DEB||dt>PLAN_FIN)return '';
-  const n=Math.round((dt-PLAN_REF)/864e5);const w=Math.floor(n/7),j=((n%7)+7)%7;const v=dt>=PLAN_VAC&&vacOf(y,m-1,d);return ((w%2+2)%2===0?(v?'RMMMMRR':'MMMMRRR'):(v?'MAAARMM':'AAARRMM'))[j];};
+// Roulement prévu, propre à chaque personne : une lettre par jour du lundi au dimanche, sur 1 ou 2 semaines.
+// rl = {t:'sem'|'quat', j:période d'école, v:vacances scolaires (ou absent), ref:lundi de la 1re semaine, deb:premier jour affiché, vdeb:premier jour du roulement de vacances}
+const PLN={M:'Matin',J:'Journée',A:'Après-midi',N:'Nuit',R:'Repos'},PLC={...PLN,A:'Ap-midi'};
+let rl=null,rlAttente=false,rlConnu=false; // rlConnu : la personne a déjà choisi, même « pas de roulement »
+const dISO=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const lundiDe=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7);
+const normRl=v=>{const ok=x=>typeof x==='string'&&/^[MJANR]{7}([MJANR]{7})?$/.test(x),D=/^\d{4}-\d\d-\d\d$/;
+  if(!v||!['sem','quat'].includes(v.t)||!ok(v.j)||!D.test(v.ref)||(v.t==='quat'&&v.j.length!==14))return null;
+  return {t:v.t,j:v.j,v:ok(v.v)&&v.v.length===v.j.length?v.v:null,ref:v.ref,deb:D.test(v.deb)?v.deb:v.ref,vdeb:D.test(v.vdeb)?v.vdeb:null};};
+const semRl=dt=>rl.t!=='quat'?0:((Math.round((lundiDe(dt)-dISO(rl.ref))/6048e5)%2)+2)%2;
+const planOf=(k,d)=>{if(!rl)return '';const[y,m]=k.split('-').map(Number);const dt=new Date(y,m-1,d);if(dt<dISO(rl.deb))return '';
+  const vac=rl.v&&(!rl.vdeb||dt>=dISO(rl.vdeb))&&vacOf(y,m-1,d);return (vac?rl.v:rl.j)[semRl(dt)*7+(dt.getDay()+6)%7]||'';};
 
 function normSeg(s){return {t:['c','p','a'].includes(s&&s.t)?s.t:'c',deb:TRE.test(s&&s.deb)?s.deb:'',fin:TRE.test(s&&s.fin)?s.fin:''};}
 function normDay(v){
@@ -462,7 +481,7 @@ function render(){
     e.className='day'+(o.sun?' sun':'')+(o.hol?' hol':'')+(w?' work':'')+(rp?' repos':'')+(mad?' mad':'')+(cg?' conge':'')+(o.vac?' vac':'')+(t.getFullYear()===I.y&&t.getMonth()===I.m&&t.getDate()===o.d?' today':'');
     const n=document.createElement('span');n.className='n';n.textContent=o.d;e.appendChild(n);
     if(o.hol){const h=document.createElement('span');h.className='h';h.textContent=o.hol;e.appendChild(h);}
-    const pc=planOf(I.k,o.d);if(pc&&!(pc==='R'&&rp)){const pl=document.createElement('span');pl.className='pl '+pc;pl.textContent=pc==='A'?'Ap-midi':PLN[pc];e.appendChild(pl);}
+    const pc=planOf(I.k,o.d);if(pc&&!(pc==='R'&&rp)){const pl=document.createElement('span');pl.className='pl '+pc;pl.textContent=PLC[pc];e.appendChild(pl);}
     if(w&&dayCalc(w).ps){const tp=document.createElement('span');tp.className='tp';tp.textContent=dayCalc(w).ps+'→'+dayCalc(w).fs;e.appendChild(tp);}
     if(w&&dayCalc(w).c){const tc=document.createElement('span');tc.className='tc';tc.textContent='🚌'+fmt(dayCalc(w).c);e.appendChild(tc);}
     if(w&&minutes(w)){const tt=document.createElement('span');tt.className='t';tt.textContent=fmt(minutes(w));e.appendChild(tt);}
@@ -593,6 +612,7 @@ $('cgOk').onclick=async()=>{const L=cgDays();if(!L.length){cgInfo();return;}$('c
 function cacheLocal(){try{localStorage.setItem('balaya_trebel2',JSON.stringify(worked));}catch(e){}}
 function loadLocal(){
   try{const v=JSON.parse(localStorage.getItem('balaya_trebel2')||localStorage.getItem('balaya_trebel')||'{}');if(v&&typeof v==='object')for(const k in v)if(/^\d{4}-\d{2}$/.test(k))worked[k]=normMonth(v[k]);}catch(e){}
+  try{const x=JSON.parse(localStorage.getItem('t974_roulement')||'null');if(x){rl=normRl(x.rl);rlAttente=!!x.att;rlConnu=true;}}catch(e){}
   try{const c=parseFloat(localStorage.getItem('balaya_trebel_contrat'));if(c>=0&&c<=400)contrat=c;}catch(e){}
   try{const d=JSON.parse(localStorage.getItem('balaya_trebel_def')||'null');if(d){const n=normDay(d);if(n.segs&&n.segs.length)defaults=n;}}catch(e){}
 }
@@ -651,6 +671,34 @@ $('fillWeek').onclick=()=>{
 $('fillRepos').onclick=()=>{const I=monthInfo();const M=worked[I.k]=worked[I.k]||{};
   I.days.forEach(o=>{if((o.sun||o.hol)&&!M[o.d])M[o.d]={type:'repos'};});changed(I.k);};
 
+/* ---------- roulement ---------- */
+let rlB=null;const RLO=['R','M','J','A','N'];
+const rlGarde=()=>{try{localStorage.setItem('t974_roulement',JSON.stringify({rl,att:rlAttente}));}catch(e){}};
+const rlVue=()=>{$('rlInvite').style.display=rlConnu?'none':'block';};
+async function rlEnvoi(){if(!db)return;try{await db.doc('reglages/roulement').set(rl||{t:'non'});rlAttente=false;rlGarde();}catch(e){}}
+async function rlSync(){if(rlAttente){await rlEnvoi();return;}const x=await db.doc('reglages/roulement').get();if(x.exists){rl=normRl(x.data());rlConnu=true;rlGarde();}else if(rlConnu)await rlEnvoi();rlVue();}
+function rlDessine(){
+  const t=rlB.t,L=lundiDe(new Date()),n=t==='quat'?2:1;if(t==='non'){$('rlJ').innerHTML='';return;}
+  const bloc=(c,titre)=>[...Array(n)].map((_,w)=>'<h4>'+titre+(n>1?(w?'la semaine d’après':'cette semaine (du '+L.getDate()+' '+MOIS[L.getMonth()]+')'):'chaque semaine')+'</h4><div class="sem">'+JOURS.map((j,i)=>{const x=rlB[c][w*7+i];return '<button type="button" class="pl '+x+'" style="align-self:auto" data-c="'+c+'" data-i="'+(w*7+i)+'" aria-label="'+JLONG[i]+' : '+PLN[x]+'"><small>'+j+'</small>'+(x==='A'?'Ap-m':x==='J'?'Jour':PLN[x])+'</button>';}).join('')+'</div>').join('');
+  $('rlJ').innerHTML='<div class="note">Touche un jour pour changer : repos, matin, journée, après-midi, nuit.</div>'+bloc('j',rlB.vac?'École, ':'')
+    +'<label class="ckv"><input type="checkbox" id="rlV"'+(rlB.vac?' checked':'')+'><span>Autre roulement pendant les vacances scolaires</span></label>'+(rlB.vac?bloc('v','Vacances, '):'');
+  $('rlJ').querySelectorAll('.sem button').forEach(b=>b.onclick=()=>{const c=b.dataset.c,i=+b.dataset.i;rlB[c][i]=RLO[(RLO.indexOf(rlB[c][i])+1)%5];rlDessine();$('rlJ').querySelector('[data-c="'+c+'"][data-i="'+i+'"]').focus({preventScroll:true});});
+  $('rlV').onchange=()=>{rlB.vac=$('rlV').checked;if(rlB.vac&&!rlB.vu){rlB.v=[...rlB.j];rlB.vu=true;}rlDessine();};
+}
+function rlOuvre(){
+  const f=x=>{let a=x.split('');if(a.length<14)a=[...a,...a];return rl&&semRl(new Date())?[...a.slice(7),...a.slice(0,7)]:a;};
+  rlB={t:rl?rl.t:'non',j:f(rl?rl.j:'RRRRRRR'),v:f(rl&&rl.v||'RRRRRRR'),vac:!!(rl&&rl.v),vu:!!(rl&&rl.v)};
+  $('rlT').value=rlB.t;rlDessine();$('rlModal').classList.add('on');$('rlModal').scrollTop=0;
+}
+$('rlOpen').onclick=$('rlInvite').onclick=rlOuvre;$('rlNo').onclick=()=>$('rlModal').classList.remove('on');
+$('rlT').onchange=()=>{rlB.t=$('rlT').value;rlDessine();};
+$('rlOk').onclick=async()=>{
+  const n=rlB.t==='quat'?14:7,l=isoD(lundiDe(new Date())),j=x=>x.slice(0,n).join('');
+  rl=rlB.t==='non'?null:normRl({t:rlB.t,j:j(rlB.j),v:rlB.vac?j(rlB.v):null,ref:l,deb:rl?rl.deb:l,vdeb:rl&&rl.v?rl.vdeb:null});
+  rlConnu=true;rlAttente=true;rlGarde();rlVue();$('rlModal').classList.remove('on');render();
+  await rlEnvoi();status(db&&rlAttente?'Roulement gardé sur ce téléphone, il partira sur ton compte plus tard':'✓ Roulement enregistré','ok');
+};
+
 /* ---------- contrat ---------- */
 $('editContrat').onclick=()=>{$('cH').value=contrat;$('cModal').classList.add('on');};
 $('cNo').onclick=()=>$('cModal').classList.remove('on');
@@ -685,7 +733,7 @@ function buildPdf(){
     if(o.hol)doc.setTextColor(199,119,0);else if(o.sun)doc.setTextColor(198,40,40);else doc.setTextColor(29,36,48);
     doc.text(String(o.d),x+2.5,y+5.5);
     if(o.hol){doc.setFontSize(7);doc.setFont('helvetica','normal');doc.text(o.hol,x+9,y+5.2);}
-    const pc=planOf(I.k,o.d);if(pc){doc.setFont('helvetica','bold');doc.setFontSize(7);if(pc==='M')doc.setTextColor(30,95,153);else if(pc==='A')doc.setTextColor(163,95,0);else doc.setTextColor(122,132,148);doc.text('Prévu : '+PLN[pc],x+cw-2,y+ch-1.8,{align:'right'});}
+    const pc=planOf(I.k,o.d);if(pc){doc.setFont('helvetica','bold');doc.setFontSize(7);if(pc==='M')doc.setTextColor(30,95,153);else if(pc==='A')doc.setTextColor(163,95,0);else if(pc==='J')doc.setTextColor(44,107,47);else if(pc==='N')doc.setTextColor(61,59,142);else doc.setTextColor(122,132,148);doc.text('Prévu : '+PLN[pc],x+cw-2,y+ch-1.8,{align:'right'});}
     if(isMad(e0)){doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(106,60,176);doc.text('MAD',x+cw/2,y+ch/2+1,{align:'center'});
       doc.setFont('helvetica','normal');doc.setFontSize(7.5);if(e0.ps&&e0.fs)doc.text(e0.ps+' - '+e0.fs+'  ('+fmt(madMin(e0))+')',x+cw/2,y+ch/2+5,{align:'center'});}
     if(isRepos(e0)){doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(61,95,143);doc.text('Repos',x+cw/2,y+ch/2+3,{align:'center'});}
@@ -853,7 +901,7 @@ $('aForgot').onclick=async()=>{const em=$('aMail').value.trim();if(!/^\S+@\S+\.\
 $('aLocal').onclick=()=>{try{localStorage.setItem('t974_local','1');}catch(e){}$('auth').style.display='none';status('Enregistrement sur ce téléphone uniquement');};
 $('acctBtn').onclick=()=>{if(!sess){showAuth();authUI('in');return;}$('acctInfo').textContent='Connecté : '+(sess.nom?sess.nom+' – ':'')+(sess.email||'');$('acctModal').classList.add('on');};
 $('acctClose').onclick=()=>$('acctModal').classList.remove('on');
-$('acctOut').onclick=()=>{saveSess(null);showName();db=null;try{localStorage.removeItem('t974_local');}catch(e){}$('acctModal').classList.remove('on');showAuth();authUI('in');status('Déconnecté');};
+$('acctOut').onclick=async()=>{if(rlAttente)await rlEnvoi();rl=null;rlConnu=rlAttente=false;try{localStorage.removeItem('t974_roulement');}catch(e){}rlVue();render();saveSess(null);showName();db=null;try{localStorage.removeItem('t974_local');}catch(e){}$('acctModal').classList.remove('on');showAuth();authUI('in');status('Déconnecté');};
 
 async function startCloud(first){
   try{
@@ -862,6 +910,7 @@ async function startCloud(first){
     if(!snap.docs.length){for(const k in worked)if(/^\d{4}-\d{2}$/.test(k))dirty[k]=true;await saveAll(true);status('✓ Planning envoyé sur ton compte','ok');}
     else snap.docs.forEach(s=>{if(/^\d{4}-\d{2}$/.test(s.id)&&!dirty[s.id]){const v=s.data();worked[s.id]=normMonth(v&&v.jours);}});
     try{const h=await db.doc('reglages/horaires').get();if(h.exists){const n=normDay(h.data());if(n.segs&&n.segs.length)defaults=n;}}catch(e){}
+    try{await rlSync();}catch(e){}
     try{const c=await db.doc('reglages/contrat').get();if(c.exists){const h=parseFloat(c.data().heures);if(h>=0&&h<=400){contrat=h;try{localStorage.setItem('balaya_trebel_contrat',String(h));}catch(e){}}}}catch(e){}
     try{const k=await db.doc('reglages/chrono').get();if(k.exists){const c=k.data();if(okChrono(c)&&(!chrono||c.start>chrono.start)){chrono={t:c.t,start:c.start};chronoTick();}}}catch(e){}
     cacheLocal();render();if(snap.docs.length)status('✓ Synchronisé avec ton compte','ok');
@@ -869,7 +918,7 @@ async function startCloud(first){
 }
 
 /* ---------- démarrage ---------- */
-loadLocal();render();showName();
+loadLocal();render();showName();rlVue();
 if(sess)startCloud(false);
 else{let loc=false;try{loc=localStorage.getItem('t974_local')==='1';}catch(e){}if(!loc){showAuth();authUI('in');}else status('Enregistrement sur ce téléphone uniquement');}
 </script>
