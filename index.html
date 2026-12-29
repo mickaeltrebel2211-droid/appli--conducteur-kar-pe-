@@ -22,7 +22,7 @@
 <meta property="og:site_name" content="Kar Péi">
 <meta property="og:title" content="Kar Péi – Application pour conducteurs">
 <meta property="og:description" content="Note tes journées, tes heures de conduite, tes pauses et tes congés.">
-<meta property="og:image" content="https://mickaeltrebel2211-droid.github.io/planning-balaya/icon-512.png">
+<meta property="og:image" content="https://mickaeltrebel2211-droid.github.io/appli--conducteur-kar-pe-/icon-512.png">
 <script src="jspdf.umd.min.js"></script>
 
 <style>
@@ -317,8 +317,10 @@
   <input id="aMail" type="email" autocomplete="email" inputmode="email" style="width:100%;font-size:17px;padding:11px;border:1px solid var(--line);border-radius:10px">
   <label for="aPass" style="display:block;font-size:13px;color:#5a6474;margin:10px 0 4px">Mot de passe</label>
   <input id="aPass" type="password" autocomplete="current-password" style="width:100%;font-size:17px;padding:11px;border:1px solid var(--line);border-radius:10px">
-  <div id="aName" style="display:none"><label for="aNom" style="display:block;font-size:13px;color:#5a6474;margin:10px 0 4px">Nom et prénom</label>
-  <input id="aNom" type="text" autocomplete="name" style="width:100%;font-size:17px;padding:11px;border:1px solid var(--line);border-radius:10px"></div>
+  <div id="aName" style="display:none"><label for="aNom" style="display:block;font-size:13px;color:#5a6474;margin:10px 0 4px">Nom</label>
+  <input id="aNom" type="text" maxlength="40" autocomplete="family-name" style="width:100%;font-size:17px;padding:11px;border:1px solid var(--line);border-radius:10px">
+  <label for="aPre" style="display:block;font-size:13px;color:#5a6474;margin:10px 0 4px">Prénom</label>
+  <input id="aPre" type="text" maxlength="40" autocomplete="given-name" style="width:100%;font-size:17px;padding:11px;border:1px solid var(--line);border-radius:10px"></div>
   <div id="aMsg" style="min-height:20px;font-size:13.5px;margin:10px 0;text-align:center"></div>
   <button class="btn primary" id="aGo" style="width:100%;padding:13px;font-size:16px">Se connecter</button>
   <button class="btn" id="aSwitch" style="width:100%;margin-top:8px;font-size:14px">Créer un compte</button>
@@ -326,7 +328,12 @@
   <button class="clr" id="aLocal" style="color:#7a8494">Continuer sans compte (sur ce téléphone)</button>
  </div></div>
 <div class="modal" id="acctModal"><div class="box ed"><h3>👤 Mon compte</h3><div class="sub" id="acctInfo" style="color:#5a6474;font-weight:500"></div>
- <div class="row" style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="btn" id="acctClose">Fermer</button><button class="btn primary" id="acctOut">Se déconnecter</button></div></div></div>
+ <div class="row" style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="btn" id="acctNom">✎ Mon nom</button><button class="btn" id="acctClose">Fermer</button><button class="btn primary" id="acctOut">Se déconnecter</button></div></div></div>
+<div class="modal" id="nomModal"><div class="box ed"><h3>👤 Ton nom</h3><div class="sub" style="color:#7a8494">Il s’affiche en haut de l’appli et sur ton PDF</div>
+ <label for="nNom" style="display:block;font-size:13px;color:#5a6474;margin:10px 0 4px">Nom</label><input id="nNom" type="text" maxlength="40" autocomplete="family-name" style="width:100%;font-size:17px;padding:11px;border:1px solid var(--line);border-radius:10px">
+ <label for="nPre" style="display:block;font-size:13px;color:#5a6474;margin:10px 0 4px">Prénom</label><input id="nPre" type="text" maxlength="40" autocomplete="given-name" style="width:100%;font-size:17px;padding:11px;border:1px solid var(--line);border-radius:10px">
+ <div id="nMsg" style="min-height:18px;font-size:13.5px;margin-top:8px;color:var(--sunInk)"></div>
+ <div class="row" style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px"><button class="btn" id="nomNo">Plus tard</button><button class="btn primary" id="nomOk">Valider</button></div></div></div>
 <div class="modal" id="modal"><div class="box"><p id="mText"></p><div class="row" style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="mNo">Annuler</button><button class="btn primary" id="mYes">Oui</button></div></div></div>
 
 <div class="modal" id="rlModal"><div class="box ed rl">
@@ -911,7 +918,11 @@ let sess=null;try{sess=JSON.parse(localStorage.getItem(SK)||'null');}catch(e){}
 function saveSess(s){sess=s;try{s?localStorage.setItem(SK,JSON.stringify(s)):localStorage.removeItem(SK);}catch(e){}}
 async function authCall(path,body){const r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   let j={};try{j=await r.json();}catch(e){}if(!r.ok)throw new Error(j.msg||j.error_description||j.message||('Erreur '+r.status));return j;}
-function keep(j){setTimeout(showName,0);if(j&&j.access_token)saveSess({at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,email:j.user&&j.user.email,nom:j.user&&j.user.user_metadata&&j.user.user_metadata.nom});return j;}
+function keep(j){setTimeout(showName,0);if(j&&j.access_token)saveSess({at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,email:j.user&&j.user.email,...nomDe(j.user)});return j;}
+// nom = « Nom Prénom » affiché ; nf et pr = nom de famille et prénom séparés
+function nomDe(u){const m=(u&&u.user_metadata)||{};return {nom:m.nom||'',nf:m.nom_famille||'',pr:m.prenom||''};}
+const propre=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,40);
+const metaNom=(nf,pr)=>({nom:nf+' '+pr,nom_famille:nf,prenom:pr});
 async function token(){if(!sess)throw new Error('non connecté');if(Date.now()>sess.exp-60000){const old=sess;const j=await authCall('token?grant_type=refresh_token',{refresh_token:sess.rt});keep(j);if(!sess.email)sess.email=old.email;}return sess.at;}
 async function rest(method,q,body){const t=await token();const r=await fetch(SB_URL+'/rest/v1/t974_data'+q,{method,headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body?JSON.stringify(body):undefined});
   if(!r.ok)throw new Error('Erreur '+r.status);return method==='GET'?r.json():null;}
@@ -950,9 +961,10 @@ function showAuth(){$('auth').style.display='flex';}
 $('aSwitch').onclick=()=>authUI(authMode==='up'?'in':'up');
 $('aGo').onclick=async()=>{const em=$('aMail').value.trim(),pw=$('aPass').value;
   if(!/^\S+@\S+\.\S+$/.test(em)){aMsg('E-mail invalide');return;}if(pw.length<6){aMsg('Mot de passe : 6 caractères minimum');return;}
+  const nf=propre($('aNom').value),pr=propre($('aPre').value);if(authMode==='up'&&(!nf||!pr)){aMsg('Écris ton nom et ton prénom');return;}
   $('aGo').disabled=true;aMsg('Patiente…',true);
   try{
-    if(authMode==='up'){const j=await authCall('signup',{email:em,password:pw,data:{nom:$('aNom').value.trim()}});
+    if(authMode==='up'){const j=await authCall('signup',{email:em,password:pw,data:metaNom(nf,pr)});
       if(!j.access_token){authUI('in');aMsg('Compte créé ! Confirme ton e-mail (regarde ta boîte mail), puis connecte-toi.',true);$('aGo').disabled=false;return;}keep(j);}
     else keep(await authCall('token?grant_type=password',{email:em,password:pw}));
     $('aPass').value='';if(entrer(mailDe())){fige=true;location.reload();return;}$('auth').style.display='none';await startCloud(true);
@@ -963,6 +975,15 @@ $('aForgot').onclick=async()=>{const em=$('aMail').value.trim();if(!/^\S+@\S+\.\
 $('aLocal').onclick=()=>{try{localStorage.setItem('t974_local','1');if(LS('t974_owner')){fige=true;sortir();location.reload();return;}}catch(e){}$('auth').style.display='none';status('Enregistrement sur ce téléphone uniquement');};
 $('acctBtn').onclick=()=>{if(!sess){showAuth();authUI('in');return;}$('acctInfo').textContent='Connecté : '+(sess.nom?sess.nom+' – ':'')+(sess.email||'');$('acctModal').classList.add('on');};
 $('acctClose').onclick=()=>$('acctModal').classList.remove('on');
+function nomOuvre(){const p=(sess.nom||'').split(' ');$('nNom').value=sess.nf||p[0]||'';$('nPre').value=sess.pr||(sess.nf?'':p.slice(1).join(' '));$('nMsg').textContent='';$('nomModal').classList.add('on');}
+$('acctNom').onclick=()=>{$('acctModal').classList.remove('on');nomOuvre();};
+$('nomNo').onclick=()=>$('nomModal').classList.remove('on');
+$('nomOk').onclick=async()=>{const nf=propre($('nNom').value),pr=propre($('nPre').value);if(!nf||!pr){$('nMsg').textContent='Écris ton nom et ton prénom';return;}
+  const b=$('nomOk');b.disabled=true;$('nMsg').textContent='';
+  try{const t=await token();const r=await fetch(SB_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({data:metaNom(nf,pr)})});
+    if(!r.ok)throw new Error('Erreur '+r.status);saveSess({...sess,nom:nf+' '+pr,nf,pr});showName();$('nomModal').classList.remove('on');status('✓ Nom enregistré','ok');}
+  catch(e){$('nMsg').textContent='Nom non enregistré. Vérifie ta connexion internet et réessaie.';}
+  b.disabled=false;};
 $('acctOut').onclick=async()=>{const b=$('acctOut');b.disabled=true;b.textContent='Envoi de tes heures…';clearTimeout(saveTimer);
   try{if(rlAttente)await rlEnvoi();for(let i=0;saving&&i<40;i++)await new Promise(f=>setTimeout(f,250));if(db&&Object.keys(dirty).length)await saveAll(true);cacheLocal();}catch(e){}
   fige=true;clearTimeout(saveTimer);try{sortir();localStorage.removeItem('t974_local');}catch(e){}saveSess(null);location.reload();};
@@ -984,6 +1005,7 @@ async function startCloud(first){
     try{const c=await db.doc('reglages/contrat').get();if(c.exists){const h=parseFloat(c.data().heures);if(h>=0&&h<=400){contrat=h;try{localStorage.setItem('balaya_trebel_contrat',String(h));}catch(e){}}}}catch(e){}
     try{const k=await db.doc('reglages/chrono').get();if(k.exists){const c=k.data();if(okChrono(c)&&(!chrono||c.start>chrono.start)){chrono={t:c.t,start:c.start};chronoTick();}}}catch(e){}
     cacheLocal();render();if(snap.docs.length)status('✓ Synchronisé avec ton compte','ok');
+    if(sess&&!sess.nom)nomOuvre();
   }catch(e){status(/non connecté|401|403/.test(String(e.message))?'Reconnecte-toi à ton compte':'Hors connexion – enregistré sur ce téléphone','err');if(/401|403/.test(String(e.message))){saveSess(null);db=null;showAuth();authUI('in');}}
 }
 
