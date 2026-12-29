@@ -1,4 +1,4 @@
-const C="t974-v7";const F=["./","index.html","jspdf.umd.min.js","manifest.json","icon-180.png?v=5","icon-192.png?v=5","icon-512.png?v=5"];
+const C="t974-v8";const F=["./","index.html","jspdf.umd.min.js","manifest.json","icon-180.png?v=5","icon-192.png?v=5","icon-512.png?v=5"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting();});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim();});
 self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(u.origin!==location.origin||e.request.method!=="GET")return;

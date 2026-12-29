@@ -377,11 +377,12 @@ const key=(y,m)=>y+'-'+pad(m+1);
 const TRE=/^([01]\d|2[0-3]):[0-5]\d$/;
 const CGK={cp:'Congés payés',mal:'Maladie',aut:'Autre absence'};const CGS={cp:'CP',mal:'Maladie',aut:'Absence'};const CG_MIN=420;
 // Roulement chef de parc de Mickaël (une lettre par jour : M = matin, A = après-midi, R = repos)
-// Cycle de 2 semaines (lun→dim) : semaine "MMMMRRR" puis semaine "AAARRMM", du 17/11/2026 au 31/12/2029
-const PLAN_DEB=new Date(2026,10,17),PLAN_FIN=new Date(2029,11,31),PLAN_REF=new Date(2027,0,4);
+// Cycle de 2 semaines (lun→dim), du 17/11/2026 au 31/12/2029
+// Période d'école : semaine "MMMMRRR" puis "AAARRMM" ; vacances scolaires (à partir du 19/12/2026) : "RMMMMRR" puis "MAAARMM"
+const PLAN_DEB=new Date(2026,10,17),PLAN_FIN=new Date(2029,11,31),PLAN_REF=new Date(2027,0,4),PLAN_VAC=new Date(2026,11,19);
 const PLN={M:'Matin',A:'Après-midi',R:'Repos'};
 const planOf=(k,d)=>{const[y,m]=k.split('-').map(Number);const dt=new Date(y,m-1,d);if(dt<PLAN_DEB||dt>PLAN_FIN)return '';
-  const n=Math.round((dt-PLAN_REF)/864e5);const w=Math.floor(n/7),j=((n%7)+7)%7;return ((w%2+2)%2===0?'MMMMRRR':'AAARRMM')[j];};
+  const n=Math.round((dt-PLAN_REF)/864e5);const w=Math.floor(n/7),j=((n%7)+7)%7;const v=dt>=PLAN_VAC&&vacOf(y,m-1,d);return ((w%2+2)%2===0?(v?'RMMMMRR':'MMMMRRR'):(v?'MAAARMM':'AAARRMM'))[j];};
 
 function normSeg(s){return {t:['c','p','a'].includes(s&&s.t)?s.t:'c',deb:TRE.test(s&&s.deb)?s.deb:'',fin:TRE.test(s&&s.fin)?s.fin:''};}
 function normDay(v){
@@ -435,7 +436,7 @@ function holidays(y){
   add(D(10,11),"Armistice");add(D(11,20),"Fête Kaf (abolition)");add(D(11,25),"Noël");
   return H;
 }
-const VAC=[['2026-07-04','2026-08-17','Hiver austral'],['2026-10-10','2026-10-25','Vacances 1re période'],['2026-12-19','2027-01-31','Été austral'],['2027-03-16','2027-03-29','Vacances 3e période'],['2027-05-05','2027-05-18','Vacances 4e période'],['2027-07-03','2027-08-16','Hiver austral'],['2027-10-09','2027-10-24','Vacances 1re période (provisoire)'],['2027-12-18','2028-01-31','Été austral (provisoire)'],['2028-03-15','2028-03-26','Vacances 3e période (provisoire)'],['2028-05-06','2028-05-16','Vacances 4e période (provisoire)']];
+const VAC=[['2026-07-04','2026-08-17','Hiver austral'],['2026-10-10','2026-10-25','Vacances 1re période'],['2026-12-19','2027-01-31','Été austral'],['2027-03-16','2027-03-29','Vacances 3e période'],['2027-05-05','2027-05-18','Vacances 4e période'],['2027-07-03','2027-08-16','Hiver austral'],['2027-10-09','2027-10-24','Vacances 1re période'],['2027-12-18','2028-01-31','Été austral'],['2028-03-15','2028-03-26','Vacances 3e période'],['2028-05-06','2028-05-16','Vacances 4e période'],['2028-07-08','2028-08-15','Hiver austral'],['2028-10-07','2028-10-22','Vacances 1re période'],['2028-12-19','2029-01-31','Été austral'],['2029-03-14','2029-03-25','Vacances 3e période'],['2029-05-05','2029-05-16','Vacances 4e période']];
 function vacOf(y,m,d){const s=y+'-'+pad(m+1)+'-'+pad(d);for(const v of VAC)if(s>=v[0]&&s<=v[1])return v[2];return null;}
 function monthInfo(){
   const y=cur.getFullYear(),m=cur.getMonth();
